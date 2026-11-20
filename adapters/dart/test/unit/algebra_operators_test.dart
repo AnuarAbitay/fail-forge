@@ -290,7 +290,15 @@ double decimal(double a, double b) => a + b;
   });
 
   test('numeric negation skips integer zero but keeps double zero and nonzero literals', () async {
-    const source = 'int zero() => 0;\ndouble real() => 0.0;\nint one() => 1;\n';
+    const source = '''
+int zero() => 0;
+double real() => 0.0;
+int one() => 1;
+int hex() => 0x0;
+num general() => 0;
+int negative() => -0;
+double negativeReal() => -0;
+''';
     final fixture = await AlgebraFixture.open(source);
     addTearDown(fixture.close);
     final unit = await fixture.resolve(source);
@@ -302,6 +310,7 @@ double decimal(double a, double b) => a + b;
     expect(negated, [
       ('0.0', source.indexOf('0.0')),
       ('1', source.indexOf('1;')),
+      ('-0', source.lastIndexOf('-0')),
     ]);
     await validMutants(fixture, source, scan.candidates);
   });
