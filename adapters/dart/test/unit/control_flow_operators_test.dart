@@ -357,8 +357,62 @@ void main() {
           'void f(int x){outer:for(var i=0;i<3;i++){if(i==1)break outer;} while(x>0){break;} switch(x){case 1:break;default:break;} }';
       final f = await fixture(source);
       final scan = await f.scan(const BreakContinueMutation(), source);
-      expect(scan.candidates, hasLength(4));
-      expect(scan.skips.single.code, 'labelled_control_flow');
+      expect(scan.candidates, hasLength(2));
+      expect(scan.skips.map((skip) => skip.code), [
+        'labelled_control_flow',
+        'equivalent_trailing_break',
+        'equivalent_trailing_break',
+      ]);
+      await f.validMutants(source, scan.candidates);
+    });
+
+    test('final break of a case and final continue of a loop body are skipped as equivalent', () async {
+      const source = '''
+int f(int x, List<int> xs) {
+  var r = 0;
+  switch (x) {
+    case 1:
+      r = 10;
+      break;
+    case 2:
+      if (r == 0) {
+        r = 20;
+        break;
+      }
+      r = 30;
+      break;
+  }
+  for (final v in xs) {
+    r += v;
+    if (v.isEven) continue;
+  }
+  while (r > 100) {
+    r -= 1;
+    if (r.isOdd) continue;
+    r -= 2;
+  }
+  return r;
+}
+''';
+      final f = await fixture(source);
+      final scan = await f.scan(const BreakContinueMutation(), source);
+      final kept = scan.candidates
+          .map((candidate) => (candidate.offset, candidate.replacement))
+          .toList();
+      final nested = source.indexOf('break;', source.indexOf('r = 20;'));
+      final midLoop = source.indexOf('continue;', source.indexOf('r.isOdd'));
+      final tailContinue = source.indexOf('continue;');
+      expect(kept, [
+        (nested, ';'),
+        (tailContinue, 'break;'),
+        (midLoop, ';'),
+        (midLoop, 'break;'),
+      ]);
+      expect(scan.skips.map((skip) => skip.code), [
+        'equivalent_trailing_break',
+        'equivalent_trailing_break',
+        'equivalent_trailing_continue',
+      ]);
       await f.validMutants(source, scan.candidates);
     });
   });
