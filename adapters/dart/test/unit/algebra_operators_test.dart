@@ -289,6 +289,23 @@ double decimal(double a, double b) => a + b;
     }
   });
 
+  test('numeric negation skips integer zero but keeps double zero and nonzero literals', () async {
+    const source = 'int zero() => 0;\ndouble real() => 0.0;\nint one() => 1;\n';
+    final fixture = await AlgebraFixture.open(source);
+    addTearDown(fixture.close);
+    final unit = await fixture.resolve(source);
+    noErrors(unit);
+    final scan = const NumericNegation().discover(unit, source);
+    final negated = scan.candidates
+        .map((candidate) => (original(source, candidate), candidate.offset))
+        .toList();
+    expect(negated, [
+      ('0.0', source.indexOf('0.0')),
+      ('1', source.indexOf('1;')),
+    ]);
+    await validMutants(fixture, source, scan.candidates);
+  });
+
   test('boolean, numeric and bitwise negations add/remove once and remain valid as property receivers', () async {
     const source = '''
 String boolean(bool flag) => flag.toString();

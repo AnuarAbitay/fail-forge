@@ -23,6 +23,12 @@ class NumericNegation extends ClassicOperator {
             return;
           out.emit(node, '(${out.text(node.operand)})');
         } else {
+          // An int zero equals its negation on the VM, so the mutant is always
+          // equivalent. Double zeros are kept: 1 / -0.0 is -Infinity.
+          if (node is IntegerLiteral &&
+              isSdkInterface(node.staticType, const {'int'}) &&
+              node.parseIntValue(negated: false) == 0)
+            return;
           out.emit(node, '(-(${out.text(node)}))');
         }
       });
