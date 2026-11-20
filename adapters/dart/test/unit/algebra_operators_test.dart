@@ -361,6 +361,52 @@ int record(int x) {
     },
   );
 
+  test('negations keep interpolations, the minimum int and double contexts compilable', () async {
+    const source = r'''
+class Box { int c = 0; }
+String text(int a, bool f) => 'v=$a f=$f w=${a}';
+Box boxed() => Box()..c = 2;
+int lowest() => -9223372036854775808;
+double real() => 5;
+''';
+    final fixture = await AlgebraFixture.open(source);
+    addTearDown(fixture.close);
+    final unit = await fixture.resolve(source);
+    noErrors(unit);
+    final numeric = const NumericNegation().discover(unit, source).candidates;
+    final candidates = [
+      ...numeric,
+      ...const BooleanNegation().discover(unit, source).candidates,
+      ...const BitwiseNegation().discover(unit, source).candidates,
+    ];
+    final edits = candidates
+        .map((candidate) => (original(source, candidate), candidate.offset))
+        .toList();
+    expect(edits, isNot(contains(('a', source.indexOf(r'$a') + 1))));
+    expect(edits, isNot(contains(('f', source.indexOf(r'$f') + 1))));
+    expect(edits, contains(('a', source.indexOf(r'${a}') + 2)));
+    expect(edits.where((edit) => edit.$1.startsWith('..')), isEmpty);
+    // Only the whole `-9223372036854775808` may be wrapped; its bare literal
+    // has no positive int form.
+    expect(
+      candidates
+          .where((c) => original(source, c).contains('9223372036854775808'))
+          .map((c) => c.replacement),
+      ['(~(-9223372036854775808))'],
+    );
+    final five = numeric.singleWhere(
+      (candidate) => candidate.offset == source.indexOf('5;'),
+    );
+    expect(five.replacement, '(-5)');
+    await validMutants(fixture, source, candidates);
+    expect(
+      await fixture.execute(
+        '${apply(source, five)}\nvoid main() { print(real()); }\n',
+      ),
+      ['-5.0'],
+    );
+  });
+
   test('boolean, numeric and bitwise negations add/remove once and remain valid as property receivers', () async {
     const source = '''
 String boolean(bool flag) => flag.toString();

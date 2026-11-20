@@ -150,14 +150,25 @@ bool isValueExpression(Expression node) {
 /// Whether wrapping [node] in a negation can produce a useful mutant.
 ///
 /// A discarded value (an expression statement, a `for` initializer or
-/// updater) makes the negation unobservable.
+/// updater, a cascade section) makes the negation unobservable. A `$name`
+/// interpolation and a cascade section cannot be wrapped without breaking the
+/// syntax.
 bool isNegatable(Expression node) {
+  if (node is SimpleIdentifier) {
+    final parent = node.parent;
+    if (parent is InterpolationExpression && parent.rightBracket == null) {
+      return false;
+    }
+  }
   AstNode current = node;
   while (current.parent is ParenthesizedExpression) {
     current = current.parent!;
   }
   final parent = current.parent;
   if (parent is ExpressionStatement) return false;
+  if (parent is CascadeExpression &&
+      parent.cascadeSections.any((section) => identical(section, current)))
+    return false;
   if (parent is ForParts &&
       parent.updaters.any((updater) => identical(updater, current)))
     return false;
