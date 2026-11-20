@@ -118,7 +118,13 @@ class RuntimeManager {
         final pendingDirectory = await cacheRoot.createTemp('.prepared-');
         try {
           final pending = File(p.join(pendingDirectory.path, 'marker.json'));
-          await pending.writeAsString(jsonEncode(fingerprint), flush: true);
+          await pending.writeAsString(
+            jsonEncode({
+              ...fingerprint,
+              _packageConfigKey: await _packageConfigSha256(),
+            }),
+            flush: true,
+          );
           await pending.rename(_prepared.path);
         } finally {
           await pendingDirectory.delete(recursive: true);
@@ -236,8 +242,13 @@ class RuntimeManager {
       if (await _prepared.length() > 16384) return false;
       final saved = jsonDecode(await _prepared.readAsString());
       if (saved is! Map ||
-          saved.length != fingerprint.length ||
+          saved.length != fingerprint.length + 1 ||
           fingerprint.entries.any((entry) => saved[entry.key] != entry.value)) {
+        return false;
+      }
+      // The payload manifest cannot cover this generated file, so the marker
+      // binds the exact configuration that preparation verified.
+      if (saved[_packageConfigKey] != await _packageConfigSha256()) {
         return false;
       }
       return await _packageRootsExist();
@@ -248,17 +259,22 @@ class RuntimeManager {
     }
   }
 
+  File get _packageConfig => File(
+    p.join(
+      installation.path,
+      'adapters',
+      'dart',
+      '.dart_tool',
+      'package_config.json',
+    ),
+  );
+
+  Future<String> _packageConfigSha256() async =>
+      crypto.sha256.convert(await _packageConfig.readAsBytes()).toString();
+
   Future<bool> _packageRootsExist() async {
     try {
-      final config = File(
-        p.join(
-          installation.path,
-          'adapters',
-          'dart',
-          '.dart_tool',
-          'package_config.json',
-        ),
-      );
+      final config = _packageConfig;
       if (await config.length() > 4 * 1024 * 1024) return false;
       final data = jsonDecode(await config.readAsString());
       if (data is! Map ||
@@ -282,6 +298,8 @@ class RuntimeManager {
     }
   }
 }
+
+const _packageConfigKey = 'packageConfigSha256';
 
 Future<void> _removeManaged(String path) async {
   final type = await FileSystemEntity.type(path, followLinks: false);
