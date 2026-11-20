@@ -15,6 +15,7 @@ class BitwiseNegation extends ClassicOperator {
       scanAlgebra(this, result, source, (node, out) {
         if (!isSdkInterface(node.staticType, const {'int'}) ||
             !isValueExpression(node) ||
+            !isNegatable(node) ||
             isOperandOfPrefix(node, '~'))
           return;
         if (!out.acceptsContext(node)) return;

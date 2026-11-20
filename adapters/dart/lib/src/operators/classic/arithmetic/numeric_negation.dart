@@ -15,6 +15,7 @@ class NumericNegation extends ClassicOperator {
       scanAlgebra(this, result, source, (node, out) {
         if (!isSdkNumeric(node.staticType) ||
             !isValueExpression(node) ||
+            !isNegatable(node) ||
             isOperandOfPrefix(node, '-'))
           return;
         if (!out.acceptsContext(node)) return;

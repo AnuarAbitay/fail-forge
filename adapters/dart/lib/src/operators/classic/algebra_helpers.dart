@@ -147,6 +147,26 @@ bool isValueExpression(Expression node) {
   return true;
 }
 
+/// Whether wrapping [node] in a negation can produce a useful mutant.
+///
+/// A discarded value (an expression statement, a `for` initializer or
+/// updater) makes the negation unobservable.
+bool isNegatable(Expression node) {
+  AstNode current = node;
+  while (current.parent is ParenthesizedExpression) {
+    current = current.parent!;
+  }
+  final parent = current.parent;
+  if (parent is ExpressionStatement) return false;
+  if (parent is ForParts &&
+      parent.updaters.any((updater) => identical(updater, current)))
+    return false;
+  if (parent is ForPartsWithExpression &&
+      identical(parent.initialization, current))
+    return false;
+  return true;
+}
+
 bool isOperandOfPrefix(Expression node, String token) {
   AstNode current = node;
   while (current.parent is ParenthesizedExpression) {

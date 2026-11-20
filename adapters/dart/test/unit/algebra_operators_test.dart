@@ -315,6 +315,52 @@ double negativeReal() => -0;
     await validMutants(fixture, source, scan.candidates);
   });
 
+  test(
+    'negations skip discarded values whose sign or truth is never read',
+    () async {
+      const source = '''
+final seen = <int>{};
+var flag = false;
+var count = 0;
+int record(int x) {
+  seen.add(x);
+  count++;
+  -count;
+  !flag;
+  ~count;
+  for (count = 0; count < x; count++) {}
+  return count + x;
+}
+''';
+      final fixture = await AlgebraFixture.open(source);
+      addTearDown(fixture.close);
+      final unit = await fixture.resolve(source);
+      final candidates = [
+        for (final operator in const [
+          NumericNegation(),
+          BooleanNegation(),
+          BitwiseNegation(),
+        ])
+          ...operator.discover(unit, source).candidates,
+      ];
+      final originals = candidates
+          .map((candidate) => original(source, candidate))
+          .toSet();
+      for (final discarded in [
+        'seen.add(x)',
+        'count++',
+        '-count',
+        '!flag',
+        '~count',
+        'count = 0',
+      ]) {
+        expect(originals, isNot(contains(discarded)), reason: discarded);
+      }
+      expect(originals, containsAll(['count + x', 'count < x']));
+      await validMutants(fixture, source, candidates);
+    },
+  );
+
   test('boolean, numeric and bitwise negations add/remove once and remain valid as property receivers', () async {
     const source = '''
 String boolean(bool flag) => flag.toString();
