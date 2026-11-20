@@ -205,6 +205,9 @@ void main() {
       await File(p.join(manager.installation.path, 'adapters', name))
           .writeAsString('metadata');
     }
+    // Separate directory: the names collide on case-insensitive file systems.
+    await File(p.join(manager.installation.path, 'bin', 'Desktop.ini'))
+        .writeAsString('metadata');
     await manager.ensureReady();
     expect(downloads, 1);
     expect(preparations, 1);

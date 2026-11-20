@@ -18,7 +18,8 @@ class RuntimeArchiveException implements Exception {
 const _maxCompressedBytes = 128 * 1024 * 1024;
 const _maxUnpackedBytes = 512 * 1024 * 1024;
 const _maxEntries = 10000;
-const _osMetadataFiles = {'.DS_Store', 'Thumbs.db', 'desktop.ini'};
+// Lowercase: Windows writes both `desktop.ini` and `Desktop.ini`.
+const _osMetadataFiles = {'.ds_store', 'thumbs.db', 'desktop.ini'};
 const _blockSize = 512;
 
 /// Extracts a checked release into a new [destination] directory.
@@ -135,7 +136,7 @@ Future<void> verifyRuntimeManifest(
         .join('/');
     // File managers create these on their own; they are never loaded.
     if (type == FileSystemEntityType.file &&
-        _osMetadataFiles.contains(p.basename(entity.path))) {
+        _osMetadataFiles.contains(p.basename(entity.path).toLowerCase())) {
       continue;
     }
     _safePath(relative);
