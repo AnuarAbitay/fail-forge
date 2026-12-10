@@ -173,6 +173,60 @@ void main() {
     expect(await dependencies.exists(), isTrue);
   });
 
+  test('reprepares when the generated package configuration changes', () async {
+    await manager.ensureReady();
+    final redirected = await Directory(
+      p.join(temporary.path, 'redirected-analyzer'),
+    ).create();
+    await File(
+      p.join(
+        manager.installation.path,
+        'adapters',
+        'dart',
+        '.dart_tool',
+        'package_config.json',
+      ),
+    ).writeAsString(
+      jsonEncode({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'analyzer', 'rootUri': redirected.uri.toString()},
+        ],
+      }),
+    );
+    await manager.ensureReady();
+    expect(downloads, 1);
+    expect(preparations, 2);
+  });
+
+  test('tolerates file manager metadata in the cached runtime', () async {
+    await manager.ensureReady();
+    for (final name in ['.DS_Store', 'Thumbs.db', 'desktop.ini']) {
+      await File(p.join(manager.installation.path, 'adapters', name))
+          .writeAsString('metadata');
+    }
+    // Separate directory: the names collide on case-insensitive file systems.
+    await File(p.join(manager.installation.path, 'bin', 'Desktop.ini'))
+        .writeAsString('metadata');
+    await manager.ensureReady();
+    expect(downloads, 1);
+    expect(preparations, 1);
+  });
+
+  test('still replaces a runtime with an unlisted overrides file', () async {
+    await manager.ensureReady();
+    await File(
+      p.join(
+        manager.installation.path,
+        'adapters',
+        'dart',
+        'pubspec_overrides.yaml',
+      ),
+    ).writeAsString('dependency_overrides: {}\n');
+    await manager.ensureReady();
+    expect(downloads, 2);
+  });
+
   test('replaces tampered payload before preparing and returning it', () async {
     final executable = await manager.ensureReady();
     await File(executable).writeAsString('tampered-native');

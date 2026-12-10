@@ -289,6 +289,124 @@ double decimal(double a, double b) => a + b;
     }
   });
 
+  test('numeric negation skips integer zero but keeps double zero and nonzero literals', () async {
+    const source = '''
+int zero() => 0;
+double real() => 0.0;
+int one() => 1;
+int hex() => 0x0;
+num general() => 0;
+int negative() => -0;
+double negativeReal() => -0;
+''';
+    final fixture = await AlgebraFixture.open(source);
+    addTearDown(fixture.close);
+    final unit = await fixture.resolve(source);
+    noErrors(unit);
+    final scan = const NumericNegation().discover(unit, source);
+    final negated = scan.candidates
+        .map((candidate) => (original(source, candidate), candidate.offset))
+        .toList();
+    expect(negated, [
+      ('0.0', source.indexOf('0.0')),
+      ('1', source.indexOf('1;')),
+      ('-0', source.lastIndexOf('-0')),
+    ]);
+    await validMutants(fixture, source, scan.candidates);
+  });
+
+  test(
+    'negations skip discarded values whose sign or truth is never read',
+    () async {
+      const source = '''
+final seen = <int>{};
+var flag = false;
+var count = 0;
+int record(int x) {
+  seen.add(x);
+  count++;
+  -count;
+  !flag;
+  ~count;
+  for (count = 0; count < x; count++) {}
+  return count + x;
+}
+''';
+      final fixture = await AlgebraFixture.open(source);
+      addTearDown(fixture.close);
+      final unit = await fixture.resolve(source);
+      final candidates = [
+        for (final operator in const [
+          NumericNegation(),
+          BooleanNegation(),
+          BitwiseNegation(),
+        ])
+          ...operator.discover(unit, source).candidates,
+      ];
+      final originals = candidates
+          .map((candidate) => original(source, candidate))
+          .toSet();
+      for (final discarded in [
+        'seen.add(x)',
+        'count++',
+        '-count',
+        '!flag',
+        '~count',
+        'count = 0',
+      ]) {
+        expect(originals, isNot(contains(discarded)), reason: discarded);
+      }
+      expect(originals, containsAll(['count + x', 'count < x']));
+      await validMutants(fixture, source, candidates);
+    },
+  );
+
+  test('negations keep interpolations, the minimum int and double contexts compilable', () async {
+    const source = r'''
+class Box { int c = 0; }
+String text(int a, bool f) => 'v=$a f=$f w=${a}';
+Box boxed() => Box()..c = 2;
+int lowest() => -9223372036854775808;
+double real() => 5;
+''';
+    final fixture = await AlgebraFixture.open(source);
+    addTearDown(fixture.close);
+    final unit = await fixture.resolve(source);
+    noErrors(unit);
+    final numeric = const NumericNegation().discover(unit, source).candidates;
+    final candidates = [
+      ...numeric,
+      ...const BooleanNegation().discover(unit, source).candidates,
+      ...const BitwiseNegation().discover(unit, source).candidates,
+    ];
+    final edits = candidates
+        .map((candidate) => (original(source, candidate), candidate.offset))
+        .toList();
+    expect(edits, isNot(contains(('a', source.indexOf(r'$a') + 1))));
+    expect(edits, isNot(contains(('f', source.indexOf(r'$f') + 1))));
+    expect(edits, contains(('a', source.indexOf(r'${a}') + 2)));
+    expect(edits.where((edit) => edit.$1.startsWith('..')), isEmpty);
+    // Only the whole `-9223372036854775808` may be wrapped; its bare literal
+    // has no positive int form.
+    expect(
+      candidates
+          .where((c) => original(source, c).contains('9223372036854775808'))
+          .map((c) => c.replacement),
+      ['(~(-9223372036854775808))'],
+    );
+    final five = numeric.singleWhere(
+      (candidate) => candidate.offset == source.indexOf('5;'),
+    );
+    expect(five.replacement, '(-5)');
+    await validMutants(fixture, source, candidates);
+    expect(
+      await fixture.execute(
+        '${apply(source, five)}\nvoid main() { print(real()); }\n',
+      ),
+      ['-5.0'],
+    );
+  });
+
   test('boolean, numeric and bitwise negations add/remove once and remain valid as property receivers', () async {
     const source = '''
 String boolean(bool flag) => flag.toString();

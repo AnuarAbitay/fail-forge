@@ -50,6 +50,13 @@ class _Collector extends OperatorCollector {
           'unresolved_control_target',
           'No loop or switch target exists.',
         );
+      } else if (target is SwitchStatement && _endsBody(node, target)) {
+        // A Dart 3 case never falls through, so its final break is redundant.
+        skip(
+          node,
+          'equivalent_trailing_break',
+          'Removing the final break of a switch case does not change control flow.',
+        );
       } else {
         replace(node, ';');
         if (target is! SwitchStatement) replace(node, 'continue;');
@@ -77,7 +84,16 @@ class _Collector extends OperatorCollector {
       if (target == null) {
         skip(node, 'unresolved_control_target', 'No loop target exists.');
       } else {
-        replace(node, ';');
+        if (!insideSwitch && _endsBody(node, target)) {
+          // The next iteration starts the same way when the body just ends.
+          skip(
+            node,
+            'equivalent_trailing_continue',
+            'Removing a continue at the end of a loop body does not change control flow.',
+          );
+        } else {
+          replace(node, ';');
+        }
         if (!insideSwitch) {
           replace(node, 'break;');
         } else {
@@ -90,5 +106,30 @@ class _Collector extends OperatorCollector {
       }
     }
     super.visitContinueStatement(node);
+  }
+}
+
+/// Whether [statement] is the last thing executed in [target]'s loop body or
+/// switch case: every enclosing block ends with it, and `if` branches lead to
+/// the end of their `if` statement.
+bool _endsBody(Statement statement, AstNode target) {
+  AstNode current = statement;
+  while (true) {
+    final parent = current.parent;
+    if (parent == null) return false;
+    if (parent is Block) {
+      if (!identical(parent.statements.last, current)) return false;
+    } else if (parent is IfStatement) {
+      if (identical(parent.expression, current)) return false;
+    } else if (parent is SwitchMember) {
+      return identical(parent.parent, target) &&
+          identical(parent.statements.last, current);
+    } else {
+      return identical(parent, target) &&
+          (parent is ForStatement && identical(parent.body, current) ||
+              parent is WhileStatement && identical(parent.body, current) ||
+              parent is DoStatement && identical(parent.body, current));
+    }
+    current = parent;
   }
 }

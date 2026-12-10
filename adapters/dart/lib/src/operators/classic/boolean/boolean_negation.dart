@@ -15,6 +15,7 @@ class BooleanNegation extends ClassicOperator {
       scanAlgebra(this, result, source, (node, out) {
         if (!isSdkBool(node.staticType) ||
             !isValueExpression(node) ||
+            !isNegatable(node) ||
             isOperandOfPrefix(node, '!'))
           return;
         if (!out.acceptsContext(node)) return;
